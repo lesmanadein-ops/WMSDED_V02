@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flux WMS &amp; POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="min-h-screen flex flex-col">
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 space-y-2 w-max max-w-[92vw]"></div>
+
+  <section id="loginView" class="flex-1 flex items-center justify-center p-4 bg-slate-950">
+    <div class="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl space-y-4">
+      <div class="text-center">
+        <div class="w-12 h-12 mx-auto rounded-xl bg-blue-600 text-white font-extrabold text-xl flex items-center justify-center">F</div>
+        <h1 class="text-lg font-extrabold mt-2">Flux WMS &amp; Kasir</h1>
+        <p class="text-xs text-slate-500">Masuk dengan akun yang diberikan Admin</p>
+      </div>
+      <form id="loginForm" class="space-y-3">
+        <div>
+          <label class="text-xs font-bold text-slate-600">Username</label>
+          <input id="lgUser" type="text" required autocomplete="username" placeholder="admin" class="w-full mt-1 px-3 py-2.5 rounded-xl border text-sm">
+        </div>
+        <div>
+          <label class="text-xs font-bold text-slate-600">Password</label>
+          <input id="lgPass" type="password" required autocomplete="current-password" placeholder="••••••••" class="w-full mt-1 px-3 py-2.5 rounded-xl border text-sm">
+        </div>
+        <button id="lgBtn" type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm">Masuk</button>
+      </form>
+      <p class="text-[11px] text-center text-slate-400">Default awal: <span class="mono font-bold">admin</span> / <span class="mono font-bold">admin123</span></p>
+    </div>
+  </section>
+
+  <div id="appShell" class="hide flex-1 flex flex-col">
+    <header class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-30">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-extrabold shrink-0">F</div>
+        <div class="truncate">
+          <div id="hdrUser" class="text-xs font-bold truncate">—</div>
+          <div id="hdrRole" class="text-[10px] text-cyan-300 font-semibold">—</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <select id="locSwitcher" class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-2 py-1.5 font-semibold max-w-[140px]"></select>
+        <button id="btnLogout" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold">Keluar</button>
+      </div>
+    </header>
+    <nav id="mainNav" class="bg-white border-b px-2 py-2 flex gap-1.5 overflow-x-auto text-xs font-bold"></nav>
+    <main id="appMain" class="flex-1 max-w-6xl w-full mx-auto p-3 space-y-3">
+      <div class="bg-white rounded-2xl border p-6 text-center text-sm text-slate-500">Pilih menu di atas untuk memulai.</div>
+    </main>
+  </div>
+
+  <div id="receiptPrintArea" class="hide"></div>
+
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="master.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    function showToast(msg, type = 'info') {
+      const el = document.createElement('div');
+      const bg = type === 'ok' ? 'bg-emerald-600' : type === 'err' ? 'bg-rose-600' : 'bg-slate-800';
+      el.className = `${bg} text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg`;
+      el.textContent = msg;
+      $('toast').appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+    function getAllowedMenus(role, locType) {
+      const menus = [{ id: 'dashboard', label: 'Dashboard' }];
+      if (['ADMIN', 'SUPERVISOR'].includes(role)) menus.push({ id: 'master', label: 'Master Data' });
+      if (['ADMIN', 'SUPERVISOR', 'OPERATOR_GUDANG'].includes(role) && locType === 'GUDANG') menus.push({ id: 'gudang', label: 'Gudang' });
+      menus.push({ id: 'transfer', label: 'Transfer Toko' });
+      if (['ADMIN', 'SUPERVISOR', 'KEPALA_TOKO', 'KASIR'].includes(role) && locType === 'TOKO') menus.push({ id: 'kasir', label: 'Kasir (POS)' });
+      menus.push({ id: 'laporan', label: 'Laporan' });
+      return menus;
+    }
+    function renderAppShell(sess) {
+      $('loginView').classList.add('hide');
+      $('appShell').classList.remove('hide');
+      $('hdrUser').textContent = sess.user.full_name;
+      $('hdrRole').textContent = sess.user.role;
+      const sw = $('locSwitcher');
+      sw.innerHTML = (sess.locations || []).map(l => `<option value="${l.id}" ${l.id === sess.active_location_id ? 'selected' : ''}>${l.name} (${l.loc_type})</option>`).join('');
+      const activeLoc = (sess.locations || []).find(l => l.id === sess.active_location_id) || {};
+      const menus = getAllowedMenus(sess.user.role, activeLoc.loc_type || 'GUDANG');
+      $('mainNav').innerHTML = menus.map(m => `<button data-mod="${m.id}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-600 hover:text-white whitespace-nowrap">${m.label}</button>`).join('');
+      document.querySelectorAll('#mainNav [data-mod]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mod = btn.dataset.mod;
+          if (mod === 'master' && window.MasterModule) window.MasterModule.render($('appMain'));
+          if (mod === 'gudang' && window.WarehouseModule) window.WarehouseModule.render($('appMain'));
+        });
+      });
+    }
+    window.onAuthExpired = function (msg) {
+      $('appShell').classList.add('hide');
+      $('loginView').classList.remove('hide');
+      showToast(msg || 'Sesi berakhir', 'err');
+    };
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('lgBtn'); btn.disabled = true; btn.textContent = 'Memeriksa...';
+      try {
+        const res = await ApiClient.call('auth.login', { username: $('lgUser').value.trim(), password: $('lgPass').value });
+        ApiClient.setSession(res.data); renderAppShell(res.data); showToast('Selamat datang, ' + res.data.user.full_name, 'ok');
+      } catch (err) { showToast(err.message, 'err'); } finally { btn.disabled = false; btn.textContent = 'Masuk'; }
+    });
+    $('locSwitcher').addEventListener('change', async (e) => {
+      try {
+        const res = await ApiClient.call('auth.switchLocation', { location_id: e.target.value });
+        const sess = ApiClient.getSession(); sess.active_location_id = res.data.active_location_id; ApiClient.setSession(sess);
+        renderAppShell(sess); showToast('Lokasi aktif: ' + res.data.location.name, 'ok');
+      } catch (err) { showToast(err.message, 'err'); }
+    });
+    $('btnLogout').addEventListener('click', async () => {
+      try { await ApiClient.call('auth.logout'); } catch (_) {}
+      ApiClient.clearSession(); window.onAuthExpired('Anda telah keluar');
+    });
+    (async function boot() {
+      const sess = ApiClient.getSession();
+      if (!sess || !sess.token) return;
+      try {
+        const res = await ApiClient.call('auth.me');
+        sess.user = res.data.user; sess.locations = res.data.locations; sess.active_location_id = res.data.active_location_id;
+        ApiClient.setSession(sess); renderAppShell(sess);
+      } catch (err) { ApiClient.clearSession(); }
+    })();
+  </script>
+</body>
+</html>

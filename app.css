@@ -1,0 +1,10 @@
+body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; }
+.mono { font-family: 'JetBrains Mono', monospace; }
+.hide { display: none !important; }
+button, input, select { touch-action: manipulation; }
+
+@media print {
+  body * { visibility: hidden; }
+  #receiptPrintArea, #receiptPrintArea * { visibility: visible; }
+  #receiptPrintArea { position: absolute; left: 0; top: 0; width: 58mm; font-family: monospace; font-size: 11px; line-height: 1.25; }
+}

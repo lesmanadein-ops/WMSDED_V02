@@ -58,6 +58,10 @@
   <script src="config.js"></script>
   <script src="api.js"></script>
   <script src="master.js"></script>
+  <script src="warehouse.js"></script>
+  <script src="transfer.js"></script>
+  <script src="pos.js"></script>
+  <script src="reports.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     function showToast(msg, type = 'info') {
@@ -90,10 +94,15 @@
       document.querySelectorAll('#mainNav [data-mod]').forEach(btn => {
         btn.addEventListener('click', () => {
           const mod = btn.dataset.mod;
+          if (mod === 'dashboard' && window.ReportModule) window.ReportModule.renderDashboard($('appMain'));
           if (mod === 'master' && window.MasterModule) window.MasterModule.render($('appMain'));
           if (mod === 'gudang' && window.WarehouseModule) window.WarehouseModule.render($('appMain'));
+          if (mod === 'transfer' && window.TransferModule) window.TransferModule.render($('appMain'));
+          if (mod === 'kasir' && window.PosModule) window.PosModule.render($('appMain'));
+          if (mod === 'laporan' && window.ReportModule) window.ReportModule.render($('appMain'));
         });
       });
+      if (window.ReportModule) window.ReportModule.renderDashboard($('appMain'));
     }
     window.onAuthExpired = function (msg) {
       $('appShell').classList.add('hide');
